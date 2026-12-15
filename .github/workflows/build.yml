@@ -10,28 +10,31 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install XcodeGen
-        run: brew install xcodegen
-
-      - name: Generate Xcode project
-        run: xcodegen generate
-
-      - name: Build unsigned app
+      - name: Build with clang (no xcodegen)
         run: |
-          xcodebuild \
-            -project Probe10.xcodeproj \
-            -target Probe10 \
-            -sdk iphoneos \
-            -configuration Release \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            build
+          set -e
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          mkdir -p build
+          for f in Sources/*.m; do
+            clang -arch arm64 -isysroot "$SDK" -miphoneos-version-min=16.0 \
+              -fobjc-arc -O2 -c "$f" -o "build/$(basename "${f%.m}").o"
+          done
+          clang -arch arm64 -isysroot "$SDK" -miphoneos-version-min=16.0 \
+            -o build/Probe10 build/*.o \
+            -framework Foundation -framework UIKit -framework IOKit -lz
 
       - name: Package unsigned IPA
         run: |
-          mkdir -p Payload
-          cp -R build/Release-iphoneos/Probe10.app Payload/
-          zip -r Probe10.ipa Payload
+          set -e
+          mkdir -p Payload/Probe10.app
+          cp build/Probe10 Payload/Probe10.app/Probe10
+          sed -e 's/\$(EXECUTABLE_NAME)/Probe10/g' \
+              -e 's/\$(PRODUCT_BUNDLE_IDENTIFIER)/com.research.probe10/g' \
+              -e 's/\$(PRODUCT_NAME)/Probe10/g' \
+              Resources/Info.plist > Payload/Probe10.app/Info.plist
+          printf 'APPL????' > Payload/Probe10.app/PkgInfo
+          zip -qr Probe10.ipa Payload
+          ls -l Probe10.ipa Payload/Probe10.app
 
       - uses: actions/upload-artifact@v4
         with:
