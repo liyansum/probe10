@@ -42,9 +42,12 @@ static NSString *DecDocs(void) {
 }
 
 static int DecPtrClass(uint64_t q) {
-    if (q >= 0xfffffff000000000ULL && q < 0xfffffff200000000ULL) return 1;
-    if (q >= 0xffffffde00000000ULL && q < 0xfffffff000000000ULL) return 2;
+    // 1: static-image candidate (0xfffffff0..0xfffffff3...)
+    if (q >= 0xfffffff000000000ULL && q < 0xfffffff400000000ULL) return 1;
+    // 3: kernel map
     if (q >= 0xfffffe0000000000ULL && q < 0xffffffe000000000ULL) return 3;
+    // 2: heap — covers 0xffffffde.. through 0xfffffffe.. (kalloc, stacks, etc.)
+    if (q >= 0xffffffde00000000ULL && q < 0xffffffff00000000ULL) return 2;
     return 0;
 }
 
