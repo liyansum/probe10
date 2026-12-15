@@ -24,7 +24,7 @@
 }
 
 - (NSArray<NSString *> *)safeNames {
-    return @[ @"env", @"decmpfs" ];
+    return @[ @"env", @"decmpfs", @"lz13" ];
 }
 
 - (NSArray<NSString *> *)riskyNames {
@@ -36,7 +36,7 @@
 }
 
 - (void)runSafeQueue {
-    [self runQueue:self.safeNames key:@"safeIndexP10"];
+    [self runQueue:self.safeNames key:@"safeIndexP11"];
 }
 
 - (void)runRiskyQueue {
@@ -173,13 +173,14 @@ static NSString *QueueResetPath(void) {
 - (void)runProbeNamed:(NSString *)name {
     if ([name isEqualToString:@"env"])         { ProbeEnv(); return; }
     if ([name isEqualToString:@"decmpfs"])     { ProbeDecmpfs(); return; }
+    if ([name isEqualToString:@"lz13"])        { ProbeLZ13(); return; }
     [[ProbeLog shared] log:@"unknown probe %@", name];
 }
 
 - (void)reset {
     NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
     for (NSString *key in @[ @"safeIndex", @"safeIndexV3", @"safeIndexV4", @"safeIndexV5", @"safeIndexV10", @"safeIndexV11",
-                             @"safeIndexV12", @"safeIndexV12.last", @"safeIndexP10", @"safeIndexP10.last", @"safeIndexV10.last", @"safeIndexV11.last",
+                             @"safeIndexV12", @"safeIndexV12.last", @"safeIndexP11", @"safeIndexP11.last", @"safeIndexV10.last", @"safeIndexV11.last",
                              @"riskyIndex", @"riskyIndexV9", @"riskyIndexV10", @"riskyIndexV11", @"riskyIndexV12",
                              @"riskyIndexV13", @"riskyIndexV14", @"riskyIndexV15", @"riskyIndexV16", @"riskyIndexV17",
                              @"riskyIndexV26", @"riskyIndexV27", @"riskyIndexV33", @"riskyIndexV34", @"riskyIndexP10", @"riskyIndexV26.last", @"riskyIndexV27.last", @"riskyIndexV33.last", @"riskyIndexV34.last", @"riskyIndexP10.last",
@@ -196,9 +197,9 @@ static NSString *QueueResetPath(void) {
 
 - (NSString *)status {
     NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
-    NSInteger s = [d integerForKey:@"safeIndexP10"];
+    NSInteger s = [d integerForKey:@"safeIndexP11"];
     NSInteger r = [d integerForKey:@"riskyIndexP10"];
-    NSString *sl = [d stringForKey:@"safeIndexP10.last"];
+    NSString *sl = [d stringForKey:@"safeIndexP11.last"];
     NSString *rl = [d stringForKey:@"riskyIndexP10.last"];
     return [NSString stringWithFormat:@"safe=%ld/%lu last=%@  risky=%ld/%lu last=%@",
             (long)s, (unsigned long)self.safeNames.count, sl ?: @"-",
