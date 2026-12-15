@@ -1,0 +1,39 @@
+name: build-probe10
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build unsigned app
+        run: |
+          xcodebuild \
+            -project Probe10.xcodeproj \
+            -target Probe10 \
+            -sdk iphoneos \
+            -configuration Release \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          mkdir -p Payload
+          cp -R build/Release-iphoneos/Probe10.app Payload/
+          zip -r Probe10.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Probe10-ipa
+          path: Probe10.ipa
