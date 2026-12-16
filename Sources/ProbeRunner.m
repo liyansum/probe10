@@ -28,7 +28,7 @@
 }
 
 - (NSArray<NSString *> *)riskyNames {
-    return @[];
+    return @[ @"sndr6" ];
 }
 
 - (NSArray<NSString *> *)aneNames {
@@ -40,7 +40,7 @@
 }
 
 - (void)runRiskyQueue {
-    [self runQueue:self.riskyNames key:@"riskyIndexP10"];
+    [self runQueue:self.riskyNames key:@"riskyIndexP11"];
 }
 
 - (void)runANEQueue {
@@ -49,11 +49,11 @@
 
 - (void)skipRisky {
     NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
-    NSInteger i = [d integerForKey:@"riskyIndexP10"];
+    NSInteger i = [d integerForKey:@"riskyIndexP11"];
     NSInteger n = (NSInteger)self.riskyNames.count;
     if (i < 0) i = 0;
     if (i < n) i++;
-    [d setInteger:i forKey:@"riskyIndexP10"];
+    [d setInteger:i forKey:@"riskyIndexP11"];
     [d removeObjectForKey:@"riskyIndexP10.last"];
     [d synchronize];
     [[ProbeLog shared] log:@"skip: risky queue -> %ld/%lu", (long)i, (unsigned long)n];
@@ -174,6 +174,7 @@ static NSString *QueueResetPath(void) {
     if ([name isEqualToString:@"env"])         { ProbeEnv(); return; }
     if ([name isEqualToString:@"decmpfs"])     { ProbeDecmpfs(); return; }
     if ([name isEqualToString:@"lz13"])        { ProbeLZ13(); return; }
+    if ([name isEqualToString:@"sndr6"])       { ProbeSndReclaim6(); return; }
     [[ProbeLog shared] log:@"unknown probe %@", name];
 }
 
@@ -183,7 +184,7 @@ static NSString *QueueResetPath(void) {
                              @"safeIndexV12", @"safeIndexV12.last", @"safeIndexP14", @"safeIndexP14.last", @"safeIndexV10.last", @"safeIndexV11.last",
                              @"riskyIndex", @"riskyIndexV9", @"riskyIndexV10", @"riskyIndexV11", @"riskyIndexV12",
                              @"riskyIndexV13", @"riskyIndexV14", @"riskyIndexV15", @"riskyIndexV16", @"riskyIndexV17",
-                             @"riskyIndexV26", @"riskyIndexV27", @"riskyIndexV33", @"riskyIndexV34", @"riskyIndexP10", @"riskyIndexV26.last", @"riskyIndexV27.last", @"riskyIndexV33.last", @"riskyIndexV34.last", @"riskyIndexP10.last",
+                             @"riskyIndexV26", @"riskyIndexV27", @"riskyIndexV33", @"riskyIndexV34", @"riskyIndexP11", @"riskyIndexV26.last", @"riskyIndexV27.last", @"riskyIndexV33.last", @"riskyIndexV34.last", @"riskyIndexP10.last",
                              @"aneIndexV1", @"aneIndexV2", @"aneIndexV1.last", @"aneIndexV2.last", @"aneLoadOK" ]) {
         [d removeObjectForKey:key];
     }
@@ -198,7 +199,7 @@ static NSString *QueueResetPath(void) {
 - (NSString *)status {
     NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
     NSInteger s = [d integerForKey:@"safeIndexP14"];
-    NSInteger r = [d integerForKey:@"riskyIndexP10"];
+    NSInteger r = [d integerForKey:@"riskyIndexP11"];
     NSString *sl = [d stringForKey:@"safeIndexP14.last"];
     NSString *rl = [d stringForKey:@"riskyIndexP10.last"];
     return [NSString stringWithFormat:@"safe=%ld/%lu last=%@  risky=%ld/%lu last=%@",
