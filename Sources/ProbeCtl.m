@@ -67,7 +67,7 @@ static void ctl_handle(int fd) {
                     NSString *ln = lines[(NSUInteger)i];
                     if (pat[0] == 0 || [ln rangeOfString:[NSString stringWithUTF8String:pat]].location != NSNotFound) {
                         size_t l = strlen(ln.UTF8String);
-                        if (o + l + 2 >= sizeof body - 1) { memmove(body, body + (o > 4096 ? o - 4096 : 0), 4096); o = 4096; }
+                        if (o + l + 2 >= sizeof body - 1) break;
                         memcpy(body + o, ln.UTF8String, l); o += l; body[o++] = '\n';
                     }
                 }
