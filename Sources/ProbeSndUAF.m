@@ -2445,6 +2445,7 @@ void ProbeSndReclaim6(void) {
     uint64_t rx1_t42 = 0, rx1_t77 = 0, rx1_tother = 0;
     uint64_t rx2_t42 = 0, rx2_t77 = 0, rx2_tother = 0;
     uint64_t hit77_logged = 0, toth_logged = 0, reset_bad = 0, newsrc_logged = 0;
+    uint64_t sfail_logged = 0, sfail_ena = 0, sfail_oth = 0;
     double t_start = snd_now_s();
     double t_end = t_start + SND_MAX_SECS;
     double t_last_log = t_start;
@@ -2502,9 +2503,20 @@ void ProbeSndReclaim6(void) {
 
         errno = 0;
         ssize_t s1 = sendto(u, rpay1, 1024, 0, (struct sockaddr *)&dst6, sizeof dst6);
+        int se1 = (s1 != 1024) ? errno : 0;
         ssize_t s2 = (s1 == 1024) ? sendto(u, rpay2, 1024, 0, (struct sockaddr *)&dst6, sizeof dst6) : -1;
+        int se2 = (s1 == 1024 && s2 != 1024) ? errno : 0;
         uint64_t tret = snd_now_ns();
-        if (s1 != 1024 || s2 != 1024) send_fail++;
+        if (s1 != 1024 || s2 != 1024) {
+            send_fail++;
+            if (se1 == EADDRNOTAVAIL || se2 == EADDRNOTAVAIL) sfail_ena++;
+            else sfail_oth++;
+            if (sfail_logged < 12) {
+                sfail_logged++;
+                [[ProbeLog shared] log:@"snduafR6: SFAIL round=%llu s1=%zd e1=%d s2=%zd e2=%d delay_us=%.1f",
+                    rounds, s1, se1, s2, se2, (double)delay_ns / 1000.0];
+            }
+        }
 
         uint64_t w0 = snd_now_ns();
         int done;
@@ -2634,6 +2646,7 @@ void ProbeSndReclaim6(void) {
         spray_n ? (double)spray_ok_sum / (double)spray_n : 0.0, spray_zero, reset_bad,
         rx1, rx1_h55, rx1_h77, rx1_hoth, rx1_t42, rx1_t77, rx1_tother,
         rx2, rx2_t42, rx2_t77, rx2_tother, rxother];
+    [[ProbeLog shared] log:@"snduafR6: sfailbreak ena=%llu other=%llu", sfail_ena, sfail_oth];
     [[ProbeLog shared] log:@"snduafR6: done2 miss1=%llu dstmode=%d bias=%d", miss1, g_snd_dst_mode, g_snd_bias_us];
     for (int i = 0; i < nb; i++) {
         struct snd_bstat *st = &bs[i];

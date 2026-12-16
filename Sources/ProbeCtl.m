@@ -57,6 +57,7 @@ static void ctl_handle(int fd) {
         } else if (!strcmp(cmd, "grep")) {
             char *pat = e ? e + 1 : "";
             while (*pat == ' ') pat++;
+            { char *sp = strpbrk(pat, " \r\n"); if (sp) *sp = 0; }
             NSString *all = [NSString stringWithContentsOfFile:[[ProbeLog shared] logPath]
                                                       encoding:NSUTF8StringEncoding error:nil];
             size_t o = 0;
