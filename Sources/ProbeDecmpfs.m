@@ -274,56 +274,36 @@ void ProbeDecmpfs(void) {
 
     DecStats st; memset(&st, 0, sizeof st);
 
-    // p0: baseline
-    DecRoundsPlain("p0", m, 8, docs, &st);
+    // p0: baseline (4 rounds)
+    DecRoundsPlain("p0", m, 4, docs, &st);
     [[ProbeLog shared] log:@"decmpfs: phase p0 done kva=%llu img=%llu heap=%llu mk=%llu saved=%d",
         (unsigned long long)st.kva, (unsigned long long)st.img, (unsigned long long)st.heap,
         (unsigned long long)st.marker, st.saved];
     memset(&st, 0, sizeof st);
 
-    // p1: pipe marker lockstep (pipeline calibration)
-    DecRoundsLockstep("p1", m, 12, docs, &st, SprayPipeCall);
+    // p1: pipe marker lockstep (calibration, 8 rounds)
+    DecRoundsLockstep("p1", m, 8, docs, &st, SprayPipeCall);
     [[ProbeLog shared] log:@"decmpfs: phase p1 done kva=%llu img=%llu heap=%llu mk=%llu saved=%d",
         (unsigned long long)st.kva, (unsigned long long)st.img, (unsigned long long)st.heap,
         (unsigned long long)st.marker, st.saved];
     memset(&st, 0, sizeof st);
 
-    // p2: thread churn, sleep, then leak (stack pages only reach the free
-    // list via stack_collect, which vm_pageout's GC thread calls)
-    for (int rep = 0; rep < 2; rep++) {
-        int got = SprayThreads(256);
-        [[ProbeLog shared] log:@"decmpfs: p2 rep=%d threads=%d, sleep 2s", rep, got];
-        usleep(2000000);
-        DecRoundsPlain("p2", m, 8, docs, &st);
-    }
-    [[ProbeLog shared] log:@"decmpfs: phase p2 done kva=%llu img=%llu heap=%llu mk=%llu saved=%d",
-        (unsigned long long)st.kva, (unsigned long long)st.img, (unsigned long long)st.heap,
-        (unsigned long long)st.marker, st.saved];
-    memset(&st, 0, sizeof st);
-
-    // p3: memory pressure (wake pageout GC -> stack_collect), then leak
-    for (int rep = 0; rep < 2; rep++) {
-        DecPressure(256);
-        [[ProbeLog shared] log:@"decmpfs: p3 rep=%d pressure 256MB done", rep];
+    // p5: thread stacks. stack_collect() is only called by the pageout GC
+    // thread, and only after compute_stack_target() has run (period 5 s).
+    // So: 512 threads -> join -> sleep 7 s -> pressure to wake pageout -> leak.
+    for (int rep = 0; rep < 3; rep++) {
+        int got = SprayThreads(512);
+        [[ProbeLog shared] log:@"decmpfs: p5 rep=%d threads=%d sleep 7s", rep, got];
+        usleep(7000000);
+        DecPressure(512);
+        [[ProbeLog shared] log:@"decmpfs: p5 rep=%d pressure 512MB done", rep];
         usleep(500000);
-        DecRoundsPlain("p3", m, 8, docs, &st);
+        DecRoundsPlain("p5", m, 16, docs, &st);
     }
-    [[ProbeLog shared] log:@"decmpfs: phase p3 done kva=%llu img=%llu heap=%llu mk=%llu saved=%d",
+    [[ProbeLog shared] log:@"decmpfs: phase p5 done kva=%llu img=%llu heap=%llu mk=%llu saved=%d",
         (unsigned long long)st.kva, (unsigned long long)st.img, (unsigned long long)st.heap,
         (unsigned long long)st.marker, st.saved];
     memset(&st, 0, sizeof st);
-
-    // p4: threads + pressure combo
-    for (int rep = 0; rep < 2; rep++) {
-        (void)SprayThreads(256);
-        DecPressure(256);
-        [[ProbeLog shared] log:@"decmpfs: p4 rep=%d threads+pressure done", rep];
-        usleep(1500000);
-        DecRoundsPlain("p4", m, 8, docs, &st);
-    }
-    [[ProbeLog shared] log:@"decmpfs: phase p4 done kva=%llu img=%llu heap=%llu mk=%llu saved=%d",
-        (unsigned long long)st.kva, (unsigned long long)st.img, (unsigned long long)st.heap,
-        (unsigned long long)st.marker, st.saved];
 
     munmap(m, DEC_SIZE);
     close(fd);
