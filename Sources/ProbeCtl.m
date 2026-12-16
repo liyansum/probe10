@@ -11,6 +11,7 @@
 
 // Runtime knobs shared with probe code (declared in their .m as extern).
 extern int g_snd_bias_us;     // delay bias for sndreclaim6 timing sweep
+extern int g_snd_dst_mode;    // 0 ::1, 1 own global v6
 
 static int ctl_decode(const char *in, char *out, size_t cap) {
     size_t o = 0;
@@ -41,12 +42,19 @@ static void ctl_handle(int fd) {
     if (q) {
         char cmd[1024];
         ctl_decode(q + 5, cmd, sizeof cmd);
-        char *e = strchr(cmd, ' ');
+        char *e = strpbrk(cmd, " \r\n");
         if (e) *e = 0;
         if (!strcmp(cmd, "ping")) {
             snprintf(body, sizeof body, "pong\n");
         } else if (!strcmp(cmd, "info")) {
-            snprintf(body, sizeof body, "bias=%d\n", g_snd_bias_us);
+            snprintf(body, sizeof body, "bias=%d dst=%d\n", g_snd_bias_us, g_snd_dst_mode);
+        } else if (!strcmp(cmd, "log")) {
+            NSString *t = [[ProbeLog shared] tail:30];
+            snprintf(body, sizeof body, "%s", t ? t.UTF8String : "(null)");
+        } else if (!strcmp(cmd, "dst")) {
+            int v = e ? atoi(e + 1) : 0;
+            g_snd_dst_mode = v;
+            snprintf(body, sizeof body, "dst=%d\n", g_snd_dst_mode);
         } else if (!strcmp(cmd, "bias")) {
             int v = e ? atoi(e + 1) : 0;
             g_snd_bias_us = v;
@@ -54,6 +62,7 @@ static void ctl_handle(int fd) {
         } else if (!strcmp(cmd, "run")) {
             char *p = e ? e + 1 : "";
             while (*p == ' ') p++;
+            { char *sp = strpbrk(p, " \r\n"); if (sp) *sp = 0; }
             [[ProbeLog shared] log:@"ctl: run %s (bias=%d)", p, g_snd_bias_us];
             if (!strcmp(p, "sndr6")) { ProbeSndReclaim6(); snprintf(body, sizeof body, "sndr6 done\n"); }
             else if (!strcmp(p, "decmpfs")) { ProbeDecmpfs(); snprintf(body, sizeof body, "decmpfs done\n"); }

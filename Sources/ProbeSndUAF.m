@@ -878,6 +878,7 @@ static atomic_int g_closer_req;
 static atomic_int g_closer_done;
 static atomic_int g_closer_fd;
 int g_snd_bias_us = 0;
+int g_snd_dst_mode = 0;   /* 0 = ::1 loopback, 1 = own global IPv6 (self-send) */
 static atomic_uint_fast64_t g_closer_delay_ns;
 static atomic_uint_fast64_t g_sig_ns;
 static atomic_int g_closer_errno;
@@ -2239,6 +2240,7 @@ void ProbeSndReclaim6(void) {
     rxaddr.sin6_len = sizeof rxaddr;
     rxaddr.sin6_family = AF_INET6;
     rxaddr.sin6_addr = in6addr_loopback;
+    if (g_snd_dst_mode == 1) rxaddr.sin6_addr = in6addr_any;   /* dynamic: bind any so self-addr dst works */
     rxaddr.sin6_port = 0;
     if (bind(rx, (struct sockaddr *)&rxaddr, sizeof rxaddr) != 0) {
         [[ProbeLog shared] log:@"snduafR6: rx bind fail errno=%d", errno];
@@ -2267,8 +2269,17 @@ void ProbeSndReclaim6(void) {
     dst6.sin6_len = sizeof dst6;
     dst6.sin6_family = AF_INET6;
     dst6.sin6_addr = in6addr_loopback;
+    if (g_snd_dst_mode == 1) {
+        struct in6_pktinfo gp;
+        if (snd_pick_spray_addr6(&gp)) dst6.sin6_addr = gp.ipi6_addr;
+    }
     dst6.sin6_port = rxaddr.sin6_port;
-    [[ProbeLog shared] log:@"snduafR6: rxport=%u", (unsigned)ntohs(rxaddr.sin6_port)];
+    [[ProbeLog shared] log:@"snduafR6: rxport=%u dstmode=%d dst=%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x",
+        (unsigned)ntohs(rxaddr.sin6_port), g_snd_dst_mode,
+        dst6.sin6_addr.s6_addr[0],dst6.sin6_addr.s6_addr[1],dst6.sin6_addr.s6_addr[2],dst6.sin6_addr.s6_addr[3],
+        dst6.sin6_addr.s6_addr[4],dst6.sin6_addr.s6_addr[5],dst6.sin6_addr.s6_addr[6],dst6.sin6_addr.s6_addr[7],
+        dst6.sin6_addr.s6_addr[8],dst6.sin6_addr.s6_addr[9],dst6.sin6_addr.s6_addr[10],dst6.sin6_addr.s6_addr[11],
+        dst6.sin6_addr.s6_addr[12],dst6.sin6_addr.s6_addr[13],dst6.sin6_addr.s6_addr[14],dst6.sin6_addr.s6_addr[15]];
 
     // Find reactive flow-divert unit for IPv6.
     uint32_t reactive_unit = 0;
@@ -2430,6 +2441,7 @@ void ProbeSndReclaim6(void) {
     uint64_t cb_all[5] = {0};
     uint64_t spray_ok_sum = 0, spray_n = 0, spray_zero = 0;
     uint64_t rx1 = 0, rx1_h55 = 0, rx1_h77 = 0, rx1_hoth = 0, rx2 = 0, rxother = 0;
+    uint64_t miss1 = 0;
     uint64_t rx1_t42 = 0, rx1_t77 = 0, rx1_tother = 0;
     uint64_t rx2_t42 = 0, rx2_t77 = 0, rx2_tother = 0;
     uint64_t hit77_logged = 0, toth_logged = 0, reset_bad = 0, newsrc_logged = 0;
@@ -2544,6 +2556,7 @@ void ProbeSndReclaim6(void) {
         struct snd_rx6count rc;
         snd_rx6_drain(rx, &rc);
         rx1 += (uint64_t)rc.rec1;
+        if (rc.rec1 == 0) miss1++;
         rx1_h55 += (uint64_t)rc.rec1_h55;
         rx1_h77 += (uint64_t)rc.rec1_h77;
         rx1_hoth += (uint64_t)rc.rec1_hother;
@@ -2621,6 +2634,7 @@ void ProbeSndReclaim6(void) {
         spray_n ? (double)spray_ok_sum / (double)spray_n : 0.0, spray_zero, reset_bad,
         rx1, rx1_h55, rx1_h77, rx1_hoth, rx1_t42, rx1_t77, rx1_tother,
         rx2, rx2_t42, rx2_t77, rx2_tother, rxother];
+    [[ProbeLog shared] log:@"snduafR6: done2 miss1=%llu dstmode=%d bias=%d", miss1, g_snd_dst_mode, g_snd_bias_us];
     for (int i = 0; i < nb; i++) {
         struct snd_bstat *st = &bs[i];
         if (!st->n) continue;
