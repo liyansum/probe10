@@ -89,6 +89,9 @@
 #define SND_MAX_KCTL_NAME 96
 #define SND_CTLIOCGINFO   0xC0644E03u
 #define SND_FD_SENTINEL   0x0FFFFFFFu
+#ifndef IPV6_PKTINFO
+#define IPV6_PKTINFO 46
+#endif
 
 #define SND_SO_FLOW_DIVERT_TOKEN 0x1106
 #ifndef IP_BOUND_IF
@@ -1993,9 +1996,6 @@ void ProbeSndReclaim(void) {
  * (m_len < CMSG_LEN(0)) after ip6_pcbopts has cleared+freed in6p_outputopts
  * and set *pktopt=NULL; returns EINVAL. Used to reset pool sockets. */
 #define SND_IPV6_2292PKTOPTIONS 25
-#ifndef IPV6_PKTINFO
-#define IPV6_PKTINFO 46
-#endif
 
 struct snd_rx6count {
     int total, rec1, rec2, other;
