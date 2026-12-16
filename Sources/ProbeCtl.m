@@ -35,8 +35,8 @@ static void ctl_handle(int fd) {
     ssize_t n = recv(fd, req, sizeof(req) - 1, 0);
     if (n <= 0) return;
     req[n] = 0;
-    char body[4096];
-    snprintf(body, sizeof body, "probe10 ctl\ncommands:\n  ping\n  info\n  bias <us>\n  run sndr6\n  run decmpfs\n  run lz13\n");
+    static char body[262144];
+    snprintf(body, sizeof body, "probe10 ctl\ncommands:\n  ping\n  info\n  bias <us>\n  run sndr6\n  run decmpfs\n  run lz13\n  log [N]\n  grep <substr>\n  dst <0|1>\n");
 
     char *q = strstr(req, "/c?c=");
     if (q) {
@@ -49,8 +49,31 @@ static void ctl_handle(int fd) {
         } else if (!strcmp(cmd, "info")) {
             snprintf(body, sizeof body, "bias=%d dst=%d\n", g_snd_bias_us, g_snd_dst_mode);
         } else if (!strcmp(cmd, "log")) {
-            NSString *t = [[ProbeLog shared] tail:30];
+            int want = e ? atoi(e + 1) : 30;
+            if (want < 10) want = 10;
+            if (want > 4000) want = 4000;
+            NSString *t = [[ProbeLog shared] tail:(NSUInteger)want];
             snprintf(body, sizeof body, "%s", t ? t.UTF8String : "(null)");
+        } else if (!strcmp(cmd, "grep")) {
+            char *pat = e ? e + 1 : "";
+            while (*pat == ' ') pat++;
+            NSString *all = [NSString stringWithContentsOfFile:[[ProbeLog shared] logPath]
+                                                      encoding:NSUTF8StringEncoding error:nil];
+            size_t o = 0;
+            if (all) {
+                NSArray<NSString *> *lines = [all componentsSeparatedByString:@"\n"];
+                NSInteger start = (NSInteger)lines.count - 4000; if (start < 0) start = 0;
+                for (NSInteger i = start; i < (NSInteger)lines.count; i++) {
+                    NSString *ln = lines[(NSUInteger)i];
+                    if (pat[0] == 0 || [ln rangeOfString:[NSString stringWithUTF8String:pat]].location != NSNotFound) {
+                        size_t l = strlen(ln.UTF8String);
+                        if (o + l + 2 >= sizeof body - 1) { memmove(body, body + (o > 4096 ? o - 4096 : 0), 4096); o = 4096; }
+                        memcpy(body + o, ln.UTF8String, l); o += l; body[o++] = '\n';
+                    }
+                }
+                if (o == 0) { snprintf(body, sizeof body, "(no match)\n"); }
+                else body[o] = 0;
+            } else snprintf(body, sizeof body, "(no log)\n");
         } else if (!strcmp(cmd, "dst")) {
             int v = e ? atoi(e + 1) : 0;
             g_snd_dst_mode = v;
