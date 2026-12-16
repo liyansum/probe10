@@ -970,25 +970,24 @@ static void *snd_closer_thread(void *arg) {
                  * with ip6po_tclass=77. Pool sockets must be reset to
                  * in6p_outputopts==NULL before each round (see snd_pool6_reset). */
                 int tc77 = 77;
+                int pok = 0;
+                int want_pkt = atomic_load_explicit(&g_pkt_ok, memory_order_relaxed);
+                /* per-socket order: PKTINFO first (allocates the ip6_pktopts via
+                 * ip6_pcbopt), then TCLASS=77 on the same opt -- so the opt that
+                 * lands in the freed slot carries BOTH ip6po_pktinfo and tclass 77. */
                 for (int i = 0; i < n; i++) {
                     int pfd = g_pool_fds[i];
-                    if (pfd >= 0 &&
-                        setsockopt(pfd, IPPROTO_IPV6, IPV6_TCLASS, &tc77, (socklen_t)sizeof tc77) == 0) {
+                    if (pfd < 0) continue;
+                    if (want_pkt &&
+                        setsockopt(pfd, IPPROTO_IPV6, IPV6_PKTINFO, &g_spray_pkt,
+                                   (socklen_t)sizeof g_spray_pkt) == 0) {
+                        pok++;
+                    }
+                    if (setsockopt(pfd, IPPROTO_IPV6, IPV6_TCLASS, &tc77, (socklen_t)sizeof tc77) == 0) {
                         ok++;
                     }
                 }
-                if (atomic_load_explicit(&g_pkt_ok, memory_order_relaxed)) {
-                    int pok = 0;
-                    for (int i = 0; i < n; i++) {
-                        int pfd = g_pool_fds[i];
-                        if (pfd >= 0 &&
-                            setsockopt(pfd, IPPROTO_IPV6, IPV6_PKTINFO, &g_spray_pkt,
-                                       (socklen_t)sizeof g_spray_pkt) == 0) {
-                            pok++;
-                        }
-                    }
-                    atomic_store_explicit(&g_pkt_spray_ok, pok, memory_order_relaxed);
-                }
+                if (want_pkt) atomic_store_explicit(&g_pkt_spray_ok, pok, memory_order_relaxed);
             } else {
                 for (int i = 0; i < n; i++) {
                     int pfd = g_pool_fds[i];
