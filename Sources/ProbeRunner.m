@@ -36,7 +36,7 @@
 }
 
 - (void)runSafeQueue {
-    [self runQueue:self.safeNames key:@"safeIndexP12"];
+    [self runQueue:self.safeNames key:@"safeIndexP13"];
 }
 
 - (void)runRiskyQueue {
@@ -180,7 +180,7 @@ static NSString *QueueResetPath(void) {
 - (void)reset {
     NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
     for (NSString *key in @[ @"safeIndex", @"safeIndexV3", @"safeIndexV4", @"safeIndexV5", @"safeIndexV10", @"safeIndexV11",
-                             @"safeIndexV12", @"safeIndexV12.last", @"safeIndexP12", @"safeIndexP12.last", @"safeIndexV10.last", @"safeIndexV11.last",
+                             @"safeIndexV12", @"safeIndexV12.last", @"safeIndexP13", @"safeIndexP13.last", @"safeIndexV10.last", @"safeIndexV11.last",
                              @"riskyIndex", @"riskyIndexV9", @"riskyIndexV10", @"riskyIndexV11", @"riskyIndexV12",
                              @"riskyIndexV13", @"riskyIndexV14", @"riskyIndexV15", @"riskyIndexV16", @"riskyIndexV17",
                              @"riskyIndexV26", @"riskyIndexV27", @"riskyIndexV33", @"riskyIndexV34", @"riskyIndexP10", @"riskyIndexV26.last", @"riskyIndexV27.last", @"riskyIndexV33.last", @"riskyIndexV34.last", @"riskyIndexP10.last",
@@ -197,9 +197,9 @@ static NSString *QueueResetPath(void) {
 
 - (NSString *)status {
     NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
-    NSInteger s = [d integerForKey:@"safeIndexP12"];
+    NSInteger s = [d integerForKey:@"safeIndexP13"];
     NSInteger r = [d integerForKey:@"riskyIndexP10"];
-    NSString *sl = [d stringForKey:@"safeIndexP12.last"];
+    NSString *sl = [d stringForKey:@"safeIndexP13.last"];
     NSString *rl = [d stringForKey:@"riskyIndexP10.last"];
     return [NSString stringWithFormat:@"safe=%ld/%lu last=%@  risky=%ld/%lu last=%@",
             (long)s, (unsigned long)self.safeNames.count, sl ?: @"-",
