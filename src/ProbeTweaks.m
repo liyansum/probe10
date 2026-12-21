@@ -205,7 +205,7 @@ static void ProbeApplySwipeBack(UINavigationController *nav) {
 static void ProbeVisitViewControllers(UIViewController *vc, void (^visit)(UIViewController *)) {
     if (!vc || !visit) return;
     visit(vc);
-    for (UIViewController *child in vc.children) ProbeVisitViewControllers(child, visit);
+    for (UIViewController *child in vc.childViewControllers) ProbeVisitViewControllers(child, visit);
     if (vc.presentedViewController) ProbeVisitViewControllers(vc.presentedViewController, visit);
     if ([vc isKindOfClass:[UINavigationController class]]) {
         for (UIViewController *child in ((UINavigationController *)vc).viewControllers) ProbeVisitViewControllers(child, visit);

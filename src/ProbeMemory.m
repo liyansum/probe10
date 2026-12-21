@@ -1,6 +1,6 @@
 #import "Probe.h"
 #import <mach/mach.h>
-#import <mach/mach_vm.h>
+#import <mach/vm_map.h>
 #import <mach/vm_region.h>
 #import <mach-o/dyld.h>
 #import <dlfcn.h>
@@ -24,21 +24,20 @@ static NSString *ProbeProtString(vm_prot_t p) {
 
 // Walk the VM map, descending into submaps when the kernel reports one.
 static void ProbeEnumerateRegions(ProbeRegionVisitor visitor) {
-    mach_vm_address_t addr = 0;
+    vm_address_t addr = 0;
     int guard = 0;
     while (guard++ < 500000) {
-        mach_vm_address_t a = addr;
-        mach_vm_size_t size = 0;
+        vm_address_t a = addr;
+        vm_size_t size = 0;
         natural_t depth = 0;
         vm_region_submap_info_data_64_t info;
-        mach_msg_type_number_t count = VM_REGION_SUBMAP_INFO_COUNT_64;
         kern_return_t kr = KERN_FAILURE;
         for (int hop = 0; hop < 8; hop++) {
             a = addr;
             size = 0;
-            count = VM_REGION_SUBMAP_INFO_COUNT_64;
-            kr = mach_vm_region_recurse(mach_task_self(), &a, &size, &depth,
-                                        (vm_region_recurse_info_t)&info, &count);
+            mach_msg_type_number_t count = VM_REGION_SUBMAP_INFO_COUNT_64;
+            kr = vm_region_recurse_64(mach_task_self(), &a, &size, &depth,
+                                      (vm_region_recurse_info_t)&info, &count);
             if (kr != KERN_SUCCESS) break;
             if (!info.is_submap || size == 0) break;
             depth += 1;
@@ -46,30 +45,29 @@ static void ProbeEnumerateRegions(ProbeRegionVisitor visitor) {
         if (kr != KERN_SUCCESS || size == 0) break;
         if (info.is_submap) {
             uint64_t next = (uint64_t)a + (uint64_t)size;
-            if (next <= addr) break;
-            addr = next;
+            if (next <= (uint64_t)addr) break;
+            addr = (vm_address_t)next;
             continue;
         }
         visitor((uint64_t)a, (uint64_t)size, info.protection, info.max_protection);
         uint64_t next = (uint64_t)a + (uint64_t)size;
-        if (next <= addr) next = addr + 1;
-        addr = next;
+        if (next <= (uint64_t)addr) next = (uint64_t)addr + 1;
+        addr = (vm_address_t)next;
     }
 }
 
 NSDictionary *ProbeRegionInfoAt(uint64_t addr) {
-    mach_vm_address_t a = addr;
-    mach_vm_size_t size = 0;
+    vm_address_t a = (vm_address_t)addr;
+    vm_size_t size = 0;
     natural_t depth = 0;
     vm_region_submap_info_data_64_t info;
     kern_return_t kr = KERN_FAILURE;
     for (int hop = 0; hop < 8; hop++) {
-        a = addr;
+        a = (vm_address_t)addr;
         size = 0;
-        depth = 0;
         mach_msg_type_number_t count = VM_REGION_SUBMAP_INFO_COUNT_64;
-        kr = mach_vm_region_recurse(mach_task_self(), &a, &size, &depth,
-                                    (vm_region_recurse_info_t)&info, &count);
+        kr = vm_region_recurse_64(mach_task_self(), &a, &size, &depth,
+                                  (vm_region_recurse_info_t)&info, &count);
         if (kr != KERN_SUCCESS) return nil;
         if (!info.is_submap) break;
         depth += 1;
@@ -84,12 +82,12 @@ NSDictionary *ProbeRegionInfoAt(uint64_t addr) {
 }
 
 BOOL ProbeReadMemory(uint64_t addr, void *buf, size_t len) {
-    mach_vm_size_t out = 0;
-    kern_return_t kr = mach_vm_read_overwrite(mach_task_self(),
-                                              (mach_vm_address_t)addr,
-                                              (mach_vm_size_t)len,
-                                              (mach_vm_address_t)(uintptr_t)buf,
-                                              &out);
+    vm_size_t out = 0;
+    kern_return_t kr = vm_read_overwrite(mach_task_self(),
+                                         (vm_address_t)addr,
+                                         (vm_size_t)len,
+                                         (vm_address_t)(uintptr_t)buf,
+                                         &out);
     return kr == KERN_SUCCESS && out == len;
 }
 
@@ -114,19 +112,19 @@ static BOOL ProbeWriteRange(uint64_t addr, const uint8_t *bytes, size_t len, NSS
         uint64_t psize = rsize;
 
         if (!(prot & VM_PROT_WRITE)) {
-            kern_return_t kr = mach_vm_protect(mach_task_self(),
-                                               (mach_vm_address_t)rstart,
-                                               (mach_vm_size_t)rsize,
-                                               FALSE,
-                                               prot | VM_PROT_WRITE | VM_PROT_COPY);
+            kern_return_t kr = vm_protect(mach_task_self(),
+                                          (vm_address_t)rstart,
+                                          (vm_size_t)rsize,
+                                          FALSE,
+                                          prot | VM_PROT_WRITE | VM_PROT_COPY);
             if (kr != KERN_SUCCESS) {
                 pstart = page;
                 psize = 4096;
-                kr = mach_vm_protect(mach_task_self(),
-                                     (mach_vm_address_t)pstart,
-                                     (mach_vm_size_t)psize,
-                                     FALSE,
-                                     prot | VM_PROT_WRITE | VM_PROT_COPY);
+                kr = vm_protect(mach_task_self(),
+                                (vm_address_t)pstart,
+                                (vm_size_t)psize,
+                                FALSE,
+                                prot | VM_PROT_WRITE | VM_PROT_COPY);
                 if (kr != KERN_SUCCESS) {
                     if (errOut) *errOut = [NSString stringWithFormat:@"vm_protect failed (kr=%d) at 0x%llx", kr, (unsigned long long)cur];
                     return NO;
@@ -138,11 +136,11 @@ static BOOL ProbeWriteRange(uint64_t addr, const uint8_t *bytes, size_t len, NSS
         memcpy((void *)(uintptr_t)cur, bytes + done, chunk);
 
         if (changed) {
-            mach_vm_protect(mach_task_self(),
-                            (mach_vm_address_t)pstart,
-                            (mach_vm_size_t)psize,
-                            FALSE,
-                            prot);
+            vm_protect(mach_task_self(),
+                       (vm_address_t)pstart,
+                       (vm_size_t)psize,
+                       FALSE,
+                       prot);
         }
         if (prot & VM_PROT_EXECUTE) {
 #if __has_include(<libkern/OSCacheControl.h>)

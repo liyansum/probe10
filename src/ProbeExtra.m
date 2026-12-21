@@ -2,7 +2,9 @@
 #import "ProbeHook.h"
 #import <UIKit/UIKit.h>
 #import <Security/Security.h>
-#import <Security/SecCode.h>
+#import <dlfcn.h>
+#import <mach-o/dyld.h>
+#import <mach-o/loader.h>
 #import <CoreFoundation/CoreFoundation.h>
 #import <unistd.h>
 #import <errno.h>
@@ -17,6 +19,45 @@ static NSString *ProbeHexFromData(NSData *data) {
 
 // ---- tool: security_info ---------------------------------------------
 
+typedef CFTypeRef (*ProbeSecTaskCreateFromSelfFn)(CFAllocatorRef);
+typedef CFDictionaryRef (*ProbeSecTaskCopyValuesForEntitlementsFn)(CFTypeRef, CFArrayRef, CFErrorRef *);
+
+static NSDictionary *ProbeGetEntitlements(void) {
+    static ProbeSecTaskCreateFromSelfFn createFn = NULL;
+    static ProbeSecTaskCopyValuesForEntitlementsFn copyFn = NULL;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        createFn = (ProbeSecTaskCreateFromSelfFn)dlsym(RTLD_DEFAULT, "SecTaskCreateFromSelf");
+        copyFn = (ProbeSecTaskCopyValuesForEntitlementsFn)dlsym(RTLD_DEFAULT, "SecTaskCopyValuesForEntitlements");
+    });
+    if (!createFn || !copyFn) return nil;
+    CFTypeRef task = createFn(kCFAllocatorDefault);
+    if (!task) return nil;
+    CFDictionaryRef dict = copyFn(task, NULL, NULL);
+    CFRelease(task);
+    if (!dict) return nil;
+    return [NSDictionary dictionaryWithDictionary:(__bridge_transfer NSDictionary *)dict];
+}
+
+static NSString *ProbeMainExecutableUUID(void) {
+    const struct mach_header_64 *hdr = (const struct mach_header_64 *)_dyld_get_image_header(0);
+    if (!hdr || hdr->magic != MH_MAGIC_64) return @"";
+    const struct load_command *lc = (const struct load_command *)(hdr + 1);
+    for (uint32_t i = 0; i < hdr->ncmds; i++) {
+        if (lc->cmd == LC_UUID) {
+            const struct uuid_command *uc = (const struct uuid_command *)lc;
+            return [NSString stringWithFormat:@"%02X%02X%02X%02X-%02X%02X-%02X%02X-%02X%02X-%02X%02X%02X%02X%02X%02X",
+                    uc->uuid[0], uc->uuid[1], uc->uuid[2], uc->uuid[3],
+                    uc->uuid[4], uc->uuid[5], uc->uuid[6], uc->uuid[7],
+                    uc->uuid[8], uc->uuid[9], uc->uuid[10], uc->uuid[11],
+                    uc->uuid[12], uc->uuid[13], uc->uuid[14], uc->uuid[15]];
+        }
+        if (lc->cmdsize == 0) break;
+        lc = (const struct load_command *)((const uint8_t *)lc + lc->cmdsize);
+    }
+    return @"";
+}
+
 NSDictionary *ProbeSecurityInfo(NSDictionary *args) {
     (void)args;
     NSBundle *bundle = [NSBundle mainBundle];
@@ -24,51 +65,26 @@ NSDictionary *ProbeSecurityInfo(NSDictionary *args) {
     out[@"bundle_id"] = bundle.bundleIdentifier ?: @"";
     out[@"bundle_path"] = bundle.bundlePath ?: @"";
     out[@"executable_path"] = bundle.executablePath ?: @"";
+    NSString *uuid = ProbeMainExecutableUUID();
+    if (uuid.length) out[@"executable_uuid"] = uuid;
 
-    SecCodeRef code = NULL;
-    OSStatus status = SecCodeCopySelf(kSecCSDefaultFlags, &code);
-    if (status == errSecSuccess && code) {
-        CFDictionaryRef info = NULL;
-        OSStatus st2 = SecCodeCopySigningInformation(code, kSecCSSigningInformation | kSecCSRequirementInformation, &info);
-        if (st2 == errSecSuccess && info) {
-            NSDictionary *d = (__bridge NSDictionary *)info;
-            id v = d[(__bridge NSString *)kSecCodeInfoIdentifier];
-            if (v) out[@"signing_identifier"] = ProbeJSONSafe(v);
-            v = d[(__bridge NSString *)kSecCodeInfoTeamIdentifier];
-            if (v) out[@"team_identifier"] = ProbeJSONSafe(v);
-            v = d[(__bridge NSString *)kSecCodeInfoEntitlementsDict];
-            if (v) out[@"entitlements"] = ProbeJSONSafe(v);
-            v = d[(__bridge NSString *)kSecCodeInfoFlags];
-            if (v) out[@"cs_flags"] = ProbeJSONSafe(v);
-            v = d[(__bridge NSString *)kSecCodeInfoDesignatedRequirement];
-            if (v) out[@"designated_requirement"] = [v isKindOfClass:[NSString class]] ? v : [v description];
-            v = d[(__bridge NSString *)kSecCodeInfoUnique];
-            if ([v isKindOfClass:[NSData class]]) out[@"cdhash_hex"] = ProbeHexFromData(v);
-            v = d[(__bridge NSString *)kSecCodeInfoCertificates];
-            if ([v isKindOfClass:[NSArray class]]) {
-                NSMutableArray *certs = [NSMutableArray array];
-                for (id item in (NSArray *)v) {
-                    if (CFGetTypeID((__bridge CFTypeRef)item) == SecCertificateGetTypeID()) {
-                        CFStringRef summary = SecCertificateCopySubjectSummary((__bridge SecCertificateRef)item);
-                        if (summary) {
-                            [certs addObject:(__bridge_transfer NSString *)summary];
-                        }
-                    }
-                }
-                out[@"certificates"] = certs;
-            }
-            CFRelease(info);
-        } else {
-            out[@"signing_info_error"] = @((int)st2);
-        }
-        CFRelease(code);
+    NSDictionary *entitlements = ProbeGetEntitlements();
+    if (entitlements) {
+        out[@"entitlements"] = ProbeJSONSafe(entitlements);
+        id appId = entitlements[@"application-identifier"];
+        if ([appId isKindOfClass:[NSString class]]) out[@"signing_identifier"] = appId;
+        id team = entitlements[@"com.apple.developer.team-identifier"];
+        if ([team isKindOfClass:[NSString class]]) out[@"team_identifier"] = team;
+        id getTaskAllow = entitlements[@"get-task-allow"];
+        if (getTaskAllow) out[@"get_task_allow"] = ProbeJSONSafe(getTaskAllow);
     } else {
-        out[@"signing_info_error"] = @((int)status);
+        out[@"entitlements_error"] = @"SecTask API unavailable";
     }
 
     NSString *profilePath = [bundle.bundlePath stringByAppendingPathComponent:@"embedded.mobileprovision"];
     NSData *profile = [NSData dataWithContentsOfFile:profilePath];
     if (profile.length) {
+        out[@"provisioning_profile_path"] = profilePath;
         NSRange start = [profile rangeOfData:[@"<?xml" dataUsingEncoding:NSUTF8StringEncoding]
                                      options:0 range:NSMakeRange(0, profile.length)];
         NSRange end = [profile rangeOfData:[@"</plist>" dataUsingEncoding:NSUTF8StringEncoding]
@@ -90,9 +106,18 @@ NSDictionary *ProbeSecurityInfo(NSDictionary *args) {
                 if ([pd[@"ProvisionedDevices"] isKindOfClass:[NSArray class]]) {
                     pout[@"ProvisionedDevices_count"] = @([(NSArray *)pd[@"ProvisionedDevices"] count]);
                 }
+                if ([pd[@"DeveloperCertificates"] isKindOfClass:[NSArray class]]) {
+                    pout[@"DeveloperCertificates_count"] = @([(NSArray *)pd[@"DeveloperCertificates"] count]);
+                }
+                if (!out[@"team_identifier"] && [pd[@"TeamIdentifier"] isKindOfClass:[NSArray class]]) {
+                    NSArray *tids = pd[@"TeamIdentifier"];
+                    if (tids.count && [tids[0] isKindOfClass:[NSString class]]) out[@"team_identifier"] = tids[0];
+                }
                 out[@"provisioning_profile"] = pout;
             }
         }
+    } else {
+        out[@"provisioning_profile"] = [NSNull null];
     }
     return out;
 }

@@ -112,7 +112,7 @@ NSDictionary *ProbeProcessList(NSDictionary *args) {
     for (size_t i = 0; i < count; i++) {
         struct kinfo_proc *kp = &procs[i];
         pid_t pid = kp->kp_proc.p_pid;
-        pid_t ppid = kp->kp_proc.p_ppid;
+        pid_t ppid = kp->kp_eproc.e_ppid;
         uid_t uid = kp->kp_eproc.e_ucred.cr_uid;
         NSString *comm = @"";
         char nameBuf[sizeof(kp->kp_proc.p_comm) + 1];

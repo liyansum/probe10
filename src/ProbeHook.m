@@ -3,7 +3,8 @@
 #import <mach-o/dyld.h>
 #import <mach-o/loader.h>
 #import <mach-o/nlist.h>
-#import <mach/mach_vm.h>
+#import <mach/vm_map.h>
+#import <mach/vm_prot.h>
 #import <dlfcn.h>
 #import <pthread.h>
 #import <string.h>
@@ -149,10 +150,10 @@ static BOOL ProbePatchPointer(void **slot, void *replacement, void **outOld) {
 static BOOL ProbeProtectPage(uint64_t addr, size_t len, vm_prot_t prot) {
     uintptr_t page = (uintptr_t)addr & ~(uintptr_t)0xFFF;
     uintptr_t end = ((uintptr_t)addr + len + 0xFFF) & ~(uintptr_t)0xFFF;
-    kern_return_t kr = mach_vm_protect(mach_task_self(),
-                                       (mach_vm_address_t)page,
-                                       (mach_vm_size_t)(end - page),
-                                       FALSE, prot);
+    kern_return_t kr = vm_protect(mach_task_self(),
+                                  (vm_address_t)page,
+                                  (vm_size_t)(end - page),
+                                  FALSE, prot);
     return kr == KERN_SUCCESS;
 }
 
