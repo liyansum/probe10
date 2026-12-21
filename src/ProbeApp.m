@@ -64,7 +64,7 @@ NSDictionary *ProbeAppInfo(NSDictionary *args) {
     proc[@"os_product_version"] = ProbeSysctlString("kern.osproductversion");
     proc[@"os_build"] = ProbeSysctlString("kern.osversion");
     proc[@"device_model"] = ProbeSysctlString("hw.machine");
-    proc[@"cpu_brand"] = ProbeSysctlString("hw.model");
+    proc[@"hw_model"] = ProbeSysctlString("hw.model");
     proc[@"physical_memory"] = @(pi.physicalMemory);
     proc[@"processor_count"] = @(pi.processorCount);
     proc[@"active_processor_count"] = @(pi.activeProcessorCount);

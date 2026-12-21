@@ -206,6 +206,7 @@ BOOL ProbeRebindSymbol(const char *symbolName, void *replacement, void **outOrig
                     if (type != S_LAZY_SYMBOL_POINTERS && type != S_NON_LAZY_SYMBOL_POINTERS) continue;
                     uint32_t ptrCount = (uint32_t)(sec->size / sizeof(void *));
                     for (uint32_t i = 0; i < ptrCount; i++) {
+                        if ((uint64_t)sec->reserved1 + i >= (uint64_t)dysymtab->nindirectsyms) continue;
                         uint32_t symIdx = indirect[sec->reserved1 + i];
                         if (symIdx == INDIRECT_SYMBOL_LOCAL || symIdx == INDIRECT_SYMBOL_ABS) continue;
                         if (symIdx >= symtab->nsyms) continue;
